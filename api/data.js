@@ -23,21 +23,19 @@ const when = s => {
   return `${d.split('-').reverse().join('/')} at ${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'} IST`;
 };
 
-// Sends one email through Resend. A failure never blocks the booking.
+// Sends one email through Gmail. A failure never blocks the booking.
 async function mail(to, subject, message) {
-  const { RESEND_API_KEY: key, MAIL_FROM: from, MAIL_REPLY_TO: replyTo } = process.env;
-  if (!key || !from) return false;
+  const { GMAIL_USER: user, GMAIL_APP_PASSWORD: pass } = process.env;
+  if (!user || !pass) return false;
   try {
-    const r = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from, to: to.email, reply_to: replyTo || undefined, subject,
-        text: `Hi ${to.name.slice(0, 80)},\n\n${message}\n\nThank you,\nSh Mustansir Dungarpurwala`
-      })
+    const nodemailer = require('nodemailer');
+    await nodemailer.createTransport({ service: 'gmail', auth: { user, pass } }).sendMail({
+      from: { name: 'Sh Mustansir Dungarpurwala', address: user },
+      to: { name: '', address: to.email },
+      subject,
+      text: `Hi ${to.name.slice(0, 80)},\n\n${message}\n\nThank you,\nSh Mustansir Dungarpurwala`
     });
-    if (!r.ok) console.error(await r.text());
-    return r.ok;
+    return true;
   } catch (e) { console.error(e); return false; }
 }
 
