@@ -11,9 +11,10 @@ async function redis(...cmd) {
 }
 const SLOT = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
 // Times are stored as India time (UTC+5:30)
+const nowIST = () => new Date(Date.now() + 19800000).toISOString().slice(0, 16);
 const open = async () => {
   const [slots, held] = await Promise.all([redis('SMEMBERS', 'slots'), redis('HKEYS', 'held')]);
-  const now = new Date(Date.now() + 19800000).toISOString().slice(0, 16);
+  const now = nowIST();
   return slots.filter(s => s > now && !held.includes(s)).sort();
 };
 
@@ -67,6 +68,14 @@ module.exports = async (req, res) => {
       if (s.length) await redis('SADD', 'slots', ...s);
     }
     if (b.action === 'remove') await redis('SREM', 'slots', b.slot);
+    if (['attended', 'missed'].includes(b.action)) {
+      const raw = await redis('HGET', 'bookings', b.id);
+      if (!raw) return fail(404, 'Meeting not found.');
+      const m = JSON.parse(raw);
+      if (m.status !== 'approved' || m.slot >= nowIST()) return fail(400, 'Only past approved meetings can be marked.');
+      m.outcome = b.action;
+      await redis('HSET', 'bookings', m.id, JSON.stringify(m));
+    }
     if (['approve', 'reject', 'reschedule'].includes(b.action)) {
       const raw = await redis('HGET', 'bookings', b.id);
       if (!raw) return fail(404, 'Meeting not found.');
@@ -83,6 +92,7 @@ module.exports = async (req, res) => {
         if (!(await redis('HSETNX', 'held', b.slot, m.id))) return fail(409, 'Another meeting is at that time.');
         await redis('HDEL', 'held', m.slot);
         m.slot = b.slot;
+        delete m.outcome;
       }
       await redis('HSET', 'bookings', m.id, JSON.stringify(m));
       // Email on approval, and again if an approved meeting is moved
