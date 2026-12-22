@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">
+<title>Admin</title><meta name="robots" content="noindex"></head><body class="admin">
+<form id="login" class="card"><h2>Admin</h2><input type="password" id="pw" aria-label="Password" placeholder="Password" required><button class="main">Log in</button></form>
+<p id="msg" role="alert"></p>
+<div id="app" hidden>
+<nav><button class="on" data-tab="cal">Calendar</button><button data-tab="req">Requests</button><button data-tab="avail">Availability</button><button data-refresh="1">Refresh</button></nav>
+<section id="cal"><div class="bar"><button data-shift="-1" aria-label="Previous month">‹</button><h2 id="month"></h2><button data-shift="1" aria-label="Next month">›</button></div><div class="grid" id="grid"></div><div id="dayList"></div></section>
+<section id="req" hidden></section>
+<section id="avail" hidden>
+<form id="add" class="card"><label>Date <input type="date" id="date" required></label><label>From <input type="time" id="from" required></label><label>To <input type="time" id="to" required></label><label>Minutes per slot <input type="number" id="len" value="30" min="5" required></label><button class="main">Open slots</button></form>
+<p>Open slots (click one to remove it)</p><div id="open"></div>
+</section></div>
+<script src="/common.js"></script>
+<script>
+let pw = '', data, month = nowIST().slice(0, 7), picked = '';
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+async function run(body) {
+  $('msg').textContent = '';
+  try {
+    data = await call({ ...body, password: pw });
+    $('login').hidden = true; $('app').hidden = false; render();
+    if (data.warning) alert(data.warning);
+  } catch (e) { $('msg').textContent = e.message; }
+}
+const card = b => `<article class="card" data-id="${esc(b.id)}">
+<p><b>${esc(b.name)}</b> (${esc(b.type)}), ${b.status}</p>
+<p>${fmtDay(b.slot)} at ${fmtTime(b.slot)} IST</p>
+<p><a href="mailto:${esc(b.email)}">${esc(b.email)}</a> <a href="tel:${esc(b.phone)}">${esc(b.phone)}</a></p>
+<p>${esc(b.about)}</p>${b.status === 'rejected' ? '' : `<div class="acts">${b.status === 'pending' ? '<button data-a="approve">Approve</button>' : ''}<button data-a="reject">Reject</button><input type="datetime-local" aria-label="New time" value="${b.slot}"><button data-a="reschedule">Reschedule</button></div>`}</article>`;
+function render() {
+  const sorted = [...data.bookings].sort((a, b) => a.slot.localeCompare(b.slot));
+  const live = sorted.filter(b => b.status !== 'rejected');
+  $('req').innerHTML = [...sorted].sort((a, b) => (b.status === 'pending') - (a.status === 'pending')).map(card).join('') || '<p>No requests yet.</p>';
+  const [y, m] = month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1));
+  let html = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ').map(d => `<b>${d}</b>`).join('') + '<i></i>'.repeat(first.getUTCDay());
+  for (let i = 1; i <= new Date(Date.UTC(y, m, 0)).getUTCDate(); i++) {
+    const d = `${month}-${String(i).padStart(2, '0')}`;
+    html += `<div data-d="${d}">${i}${live.filter(b => b.slot.startsWith(d)).map(b => `<span class="${b.status}">${fmtTime(b.slot)} ${esc(b.name)}</span>`).join('')}</div>`;
+  }
+  $('grid').innerHTML = html;
+  $('month').textContent = first.toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  $('dayList').innerHTML = !picked ? '' : live.filter(b => b.slot.startsWith(picked)).map(card).join('') || `<p>No meetings on ${fmtDay(picked)}.</p>`;
+  $('open').innerHTML = data.slots.map(s => `<button data-rm="${s}">${fmtDay(s)}, ${fmtTime(s)} ×</button>`).join('') || '<p>No open slots. Add some above.</p>';
+}
+$('login').onsubmit = e => { e.preventDefault(); pw = $('pw').value; run({}); };
+$('app').onclick = e => {
+  const t = e.target, cell = t.closest('[data-d]'), { tab, shift, a, rm, refresh } = t.dataset;
+  if (tab) document.querySelectorAll('[data-tab]').forEach(b => { b.classList.toggle('on', b === t); $(b.dataset.tab).hidden = b !== t; });
+  if (shift) { const d = new Date(month + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + +shift); month = d.toISOString().slice(0, 7); picked = ''; render(); }
+  if (cell) { picked = cell.dataset.d; render(); }
+  if (a && (a !== 'reject' || confirm('Reject this meeting?'))) {
+    const c = t.closest('[data-id]');
+    run({ action: a, id: c.dataset.id, slot: c.querySelector('input').value });
+  }
+  if (rm) run({ action: 'remove', slot: rm });
+  if (refresh) run({});
+};
+$('add').onsubmit = e => {
+  e.preventDefault();
+  const mins = s => s.split(':').reduce((h, m) => h * 60 + +m, 0), pad = n => String(n).padStart(2, '0');
+  const out = [], len = +$('len').value;
+  for (let t = mins($('from').value); t + len <= mins($('to').value); t += len) out.push(`${$('date').value}T${pad(Math.floor(t / 60))}:${pad(t % 60)}`);
+  if (!out.length) return $('msg').textContent = '"To" must be at least one slot after "From".';
+  run({ action: 'add', slots: out });
+};
+</script></body></html>

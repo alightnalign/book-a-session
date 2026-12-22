@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css">
+<title>Book a session</title></head><body>
+<main class="split" id="book">
+<section class="left"><h1>Book a session here</h1><div class="blocks"><i></i><i></i><i></i><i></i></div></section>
+<section class="right"><form id="f">
+<p>How would you like to meet?</p>
+<div class="row" id="types"><button type="button">In person</button><button type="button">Online</button><button type="button">Phone call</button></div>
+<label for="day">Pick a day</label><input type="date" id="day" required>
+<p class="label">Pick a time (IST)</p><div class="times" id="times">Choose a day first.</div>
+<label for="name">Your name</label><input id="name" name="name" autocomplete="name" required>
+<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required>
+<label for="phone">Phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel" required>
+<label for="about">What is it about?</label><textarea id="about" name="about" maxlength="1000"></textarea>
+<p id="err" role="alert"></p>
+<button class="main" id="send">Request meeting</button>
+</form></section></main>
+<div class="done" id="done" hidden><div class="tick">✓</div><h2>I will get back to you shortly.</h2><p>Your request for <b id="when"></b> has been sent.<span id="check" hidden> Check your email.</span></p><button class="main" onclick="location.reload()">Book another time</button></div>
+<script src="/common.js"></script>
+<script>
+let slots = [], type = '', slot = '';
+function show() {
+  slot = '';
+  const d = $('day').value, list = slots.filter(s => s.startsWith(d + 'T'));
+  $('times').innerHTML = !d ? 'Choose a day first.' : !list.length ? 'No times open on this day. Try another.' :
+    list.map(s => `<button type="button" data-s="${s}">${fmtTime(s)}</button>`).join('');
+}
+const load = () => call().then(d => { slots = d.slots; show(); }).catch(e => $('err').textContent = e.message);
+const pick = (box, btn) => box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === btn); b.setAttribute('aria-pressed', b === btn); });
+$('day').min = nowIST().slice(0, 10);
+$('day').onchange = show;
+$('types').onclick = e => { if (e.target.tagName === 'BUTTON') { type = e.target.textContent; pick($('types'), e.target); } };
+$('times').onclick = e => { if (e.target.dataset.s) { slot = e.target.dataset.s; pick($('times'), e.target); } };
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  $('err').textContent = '';
+  if (!type || !slot) return $('err').textContent = 'Choose how to meet and pick a time.';
+  $('send').disabled = true;
+  try {
+    const d = await call({ ...Object.fromEntries(new FormData(e.target)), action: 'book', type, slot });
+    $('when').textContent = `${fmtDay(slot)} at ${fmtTime(slot)}`;
+    $('check').hidden = !d.emailed;
+    $('book').hidden = true; $('done').hidden = false; scrollTo(0, 0);
+  } catch (x) { $('err').textContent = x.message; load(); }
+  $('send').disabled = false;
+};
+load();
+</script></body></html>
