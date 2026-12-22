@@ -30,10 +30,10 @@ async function mail(to, subject, message) {
   try {
     const nodemailer = require('nodemailer');
     await nodemailer.createTransport({ service: 'gmail', auth: { user, pass } }).sendMail({
-      from: { name: 'Sh Mustansir Dungarpurwala', address: user },
+      from: { name: 'Alight n Align', address: user },
       to: { name: '', address: to.email },
       subject,
-      text: `Hi ${to.name.slice(0, 80)},\n\n${message}\n\nThank you,\nSh Mustansir Dungarpurwala`
+      text: `Hi ${to.name.slice(0, 80)},\n\n${message}\n\nThank you,\nAlight n Align`
     });
     return true;
   } catch (e) { console.error(e); return false; }
